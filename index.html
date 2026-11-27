@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart Warehouse AGV</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an engineering project site that is also a live operator console
+   IDEA the warehouse floor plan itself: painted floor tape, blue rack uprights, orange beams
+   PICTURE a live top-down floor plan where the simulated AGV drives, rotates its fork and picks boxes
+   COLOUR concrete ground, graphite ink, rack blue, beam orange, floor-tape yellow for the path
+   TYPE Barlow Condensed for signage-style titles + Barlow for text
+   LAYOUT laptop: title strip, then floor plan (2/3) beside mission panel (1/3); phone: title, plan, panel stacked */
+:root{color-scheme:light dark;
+--bg:light-dark(#eceae4,#141619);--panel:light-dark(#ffffff,#1d2024);--ink:light-dark(#1b1d20,#ecebe6);--mut:light-dark(#5a5d63,#a3a6ad);
+--rule:light-dark(#d5d2ca,#30343a);--blue:light-dark(#1f4fa3,#7aa2ff);--orange:light-dark(#d9481c,#ff7d52);--tape:#f2c200;
+--floor:light-dark(#dedbd3,#1a1d21);--ok:light-dark(#1d7a3a,#4fd17a);--bad:light-dark(#b3261e,#ff6b62);--warn:light-dark(#8a5a00,#f2c200)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;letter-spacing:-.01em;margin:0;text-wrap:balance}
+h1{font-size:clamp(34px,5vw,52px)}h2{font-size:clamp(28px,3.4vw,40px);margin-bottom:10px}h3{font-size:22px;margin-bottom:6px}
+p{margin:0 0 10px;max-width:70ch}
+a{color:var(--blue)}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+nav{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--rule)}
+nav .wrap{display:flex;gap:4px;align-items:center;overflow-x:auto;padding:6px max(5vw,16px)}
+nav b{flex:none;font-family:"Barlow Condensed";font-size:20px;margin-right:12px;white-space:nowrap}
+nav a{flex:none;color:var(--ink);text-decoration:none;padding:10px 10px;border-radius:6px;font-weight:500}
+nav a:hover{background:var(--panel)}
+.top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px 32px;align-items:end;margin-bottom:18px}
+.figs{display:flex;flex-wrap:wrap;gap:8px 22px}
+.figs div{white-space:nowrap}.figs strong{display:block;font:700 26px "Barlow Condensed";line-height:1}.figs span{color:var(--mut);font-size:14px}
+.console{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px}
+.card{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:16px}
+.plan{padding:0;overflow:hidden;display:flex;flex-direction:column}
+.planbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--rule)}
+.fig{position:relative;flex:1;min-height:380px;background:var(--floor)}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:600 20px Barlow,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--floor);stroke-width:4px}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;background:var(--bg);font-size:14px;white-space:nowrap}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--ok)}
+.dot.bad{background:var(--bad)}.dot.warn{background:var(--tape)}
+button,select,input{font:inherit;font-size:16px;color:var(--ink)}
+button{min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid var(--rule);background:var(--panel);cursor:pointer;font-weight:600}
+button:hover:not(:disabled){border-color:var(--ink)}
+button:focus-visible,select:focus-visible,input:focus-visible,.cell:focus-visible{outline:3px solid var(--tape);outline-offset:2px}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+.stop{width:100%;background:var(--bad);border-color:var(--bad);color:#fff;font-size:18px;min-height:56px}
+.stop small{display:block;font-weight:500;font-size:13px;opacity:.9}
+select,input{min-height:44px;padding:6px 10px;border-radius:8px;border:1px solid var(--rule);background:var(--panel)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.lab{color:var(--mut);font-size:14px}
+.steps{list-style:none;margin:10px 0;padding:0;display:grid;gap:2px}
+.steps li{display:flex;justify-content:space-between;gap:8px;padding:5px 8px;border-radius:6px;font-size:15px;color:var(--mut)}
+.steps li.done{color:var(--ink)}
+.steps li.now{background:var(--tape);color:#1b1d20;font-weight:700}
+.steps li span{white-space:nowrap;font-variant-numeric:tabular-nums}
+.meter{display:grid;grid-template-columns:5.5em minmax(0,1fr) 6.5em;gap:8px;align-items:center;font-size:15px;margin:6px 0}
+.meter .tr{height:10px;background:var(--bg);border-radius:5px;position:relative;overflow:hidden}
+.meter .tr i{position:absolute;inset:0 auto 0 0;background:var(--blue);border-radius:5px}
+.meter b{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;margin-top:16px}
+.rack{display:grid;grid-template-columns:2.4em repeat(3,minmax(0,1fr));gap:4px;margin-top:8px}
+.rack .lv{font-size:13px;color:var(--mut);align-self:center}
+.cell{min-height:44px;border:2px solid var(--blue);border-top:4px solid var(--orange);border-radius:4px;background:var(--bg);display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:4px;cursor:pointer}
+.cell i{border-radius:2px;background:transparent;border:1px dashed var(--rule)}
+.cell i.on{background:#c8955a;border:1px solid #8a6236}
+.cell:disabled{cursor:not-allowed;opacity:.5}
+.colh{font-size:13px;color:var(--mut);text-align:center}
+.q{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:4px;max-height:220px;overflow:auto}
+.q li{display:flex;justify-content:space-between;gap:8px;padding:6px 8px;background:var(--bg);border-radius:6px;font-size:15px}
+.q em{font-style:normal;color:var(--mut);white-space:nowrap}
+.line5{display:flex;gap:4px}.line5 i{flex:1;height:22px;border-radius:3px;background:var(--bg);border:1px solid var(--rule)}.line5 i.on{background:var(--ink)}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(8em,1fr));gap:8px;margin-top:8px}
+.kv div{background:var(--bg);border-radius:6px;padding:6px 8px}.kv b{display:block;font:700 20px "Barlow Condensed";font-variant-numeric:tabular-nums}
+.kv span{font-size:13px;color:var(--mut)}
+.log{font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;background:var(--bg);border-radius:6px;padding:8px;height:200px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.log .tx{color:var(--blue)}.log .rx{color:var(--ok)}.log .nk{color:var(--bad)}
+.faults{list-style:none;padding:0;margin:6px 0 0;font-size:15px}.faults li{color:var(--bad)}
+.note{font-size:14px;color:var(--mut)}
+.seq{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:12px;counter-reset:s;list-style:none;padding:0;margin:16px 0 0}
+.seq li{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:12px}
+.seq li svg{width:100%;height:70px;display:block;margin-bottom:6px}
+.arch{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1.1fr) auto minmax(0,1fr);gap:10px;align-items:stretch;margin-top:16px}
+.arch .col{display:grid;gap:8px;align-content:start}
+.blk{background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:10px 12px;font-size:15px}
+.blk b{display:block}
+.blk.mcu{border:2px solid var(--blue);height:100%}
+.arrow{align-self:center;font-size:26px;color:var(--mut)}
+.wide{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:8px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;color:var(--mut)}
+td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.team{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px;margin-top:16px}
+.team .card h3{color:var(--blue)}
+.team ul,.card ul{margin:6px 0 0;padding-left:1.1em}
+.road{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:16px}
+.road div{padding:12px;background:var(--panel);border-top:6px solid var(--rule);font-size:15px}
+.road div.now{border-top-color:var(--tape)}.road div.done{border-top-color:var(--ok)}
+.road b{display:block;font-family:"Barlow Condensed";font-size:19px}
+footer{border-top:1px solid var(--rule)}
+details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+@media(max-width:900px){.console{grid-template-columns:minmax(0,1fr)}.arch{grid-template-columns:minmax(0,1fr)}.arrow{transform:rotate(90deg);justify-self:center}.road{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.top{grid-template-columns:minmax(0,1fr)}.fig{min-height:260px}table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--rule)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);color:var(--mut)}.stack td.n{text-align:right}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<nav><div class="wrap"><b>Smart Warehouse AGV</b>
+<a href="#console">Live console</a><a href="#how">How it works</a><a href="#system">System</a><a href="#engineering">Engineering</a><a href="#team">Team</a><a href="#progress">Progress</a><a href="#get-app">Get the app</a></div></nav>
+
+<section class="band" id="console"><div class="wrap">
+<div class="top">
+<div><h1>A warehouse AGV that turns its fork, not its body</h1>
+<p class="note">Mechatronics Engineering graduation project · Preliminary design stage · The console below runs a built-in robot simulator that follows the team's PROTOCOL.md.</p></div>
+<div class="figs">
+<div><strong>24</strong><span>boxes per rack</span></div><div><strong>10 kg</strong><span>design payload</span></div><div><strong>0.3–0.5 m/s</strong><span>travel speed</span></div><div><strong>180°</strong><span>fork rotation</span></div></div>
+</div>
+
+<div class="console">
+<div class="card plan">
+<div class="planbar">
+<div class="row"><span class="pill"><span class="dot" id="linkDot"></span><span id="linkTxt">Simulator connected</span></span><span class="pill" id="statePill">IDLE</span><span class="pill" id="modePill">AUTO</span></div>
+<div class="row"><label class="lab" for="spd">Sim speed</label><select id="spd"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select></div>
+</div>
+<div class="fig" id="fig"><svg id="floor" viewBox="40 28 950 482" preserveAspectRatio="xMidYMid meet" aria-label="Warehouse floor plan with the AGV">
+<defs>
+<pattern id="hz" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="14" fill="#f2c200"/><rect x="7" width="7" height="14" fill="#1b1d20"/></pattern>
+</defs>
+<path id="route" d="M120 230 L880 230 C950 230 950 490 880 490 L120 490 C50 490 50 230 120 230 Z" fill="none" stroke="#f2c200" stroke-width="10"/>
+<g id="racks"></g>
+<g id="marks"></g>
+<g transform="translate(905 150)"><rect width="70" height="56" rx="4" fill="url(#hz)"/><rect x="6" y="6" width="58" height="44" fill="var(--panel)"/><text x="35" y="35" text-anchor="middle" style="font-size:15px;stroke:none">Output</text></g>
+<g id="outBoxes"></g>
+<text x="120" y="276" text-anchor="middle">Home</text>
+<text x="500" y="50" text-anchor="middle">Left rack (L)</text>
+<text x="500" y="428" text-anchor="middle">Right rack (R)</text>
+<g id="agv"><g id="agvBody">
+<rect x="-46" y="-36" width="92" height="72" rx="10" fill="var(--blue)"/>
+<rect x="-40" y="-44" width="22" height="10" rx="3" fill="#2a2d31"/><rect x="18" y="-44" width="22" height="10" rx="3" fill="#2a2d31"/>
+<rect x="-40" y="34" width="22" height="10" rx="3" fill="#2a2d31"/><rect x="18" y="34" width="22" height="10" rx="3" fill="#2a2d31"/>
+<rect x="38" y="-14" width="6" height="28" rx="2" fill="#f2c200"/>
+<circle r="25" fill="color-mix(in srgb,var(--blue) 55%,#fff)" stroke="#fff" stroke-width="2"/>
+<g id="fork"><rect id="forkArm" x="-9" y="-6" width="40" height="12" rx="2" fill="var(--orange)"/><rect id="forkTine1" x="30" y="-16" width="26" height="6" fill="#2a2d31"/><rect id="forkTine2" x="30" y="10" width="26" height="6" fill="#2a2d31"/><rect id="carryBox" x="28" y="-20" width="34" height="40" rx="2" fill="#c8955a" stroke="#8a6236" stroke-width="2" style="display:none"/></g>
+<circle r="6" fill="#fff"/>
+</g></g>
+</svg></div>
+</div>
+
+<div class="card">
+<div class="row" style="justify-content:space-between"><h3 style="margin:0">Mission</h3><span class="pill" id="target">No target</span></div>
+<ol class="steps" id="steps"></ol>
+<button class="stop" id="btnStop">SOFTWARE STOP<small>Not an emergency stop: the hardwired e-stop is separate</small></button>
+<div class="row" style="margin-top:8px"><button id="btnReset">Reset fault</button><button id="btnHome">Home all</button><button id="btnCancel">Cancel mission</button></div>
+<ul class="faults" id="faults"></ul>
+</div>
+</div>
+
+<div class="grid2">
+<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Rack inventory</h3><span class="lab">Click a slot to order it · rear box ▸ front box</span></div>
+<div class="grid2" style="margin-top:4px;gap:12px"><div><div class="lab">Left rack (L)</div><div class="rack" id="rackL"></div></div><div><div class="lab">Right rack (R)</div><div class="rack" id="rackR"></div></div></div>
+</div>
+<div class="card"><h3>Order queue</h3><ul class="q" id="queue"></ul><p class="note" style="margin-top:8px">Simulator session: inventory and orders are sample data.</p></div>
+</div>
+
+<div class="grid2">
+<div class="card"><h3>Forklift axes</h3>
+<div class="meter"><span>Vertical</span><span class="tr"><i id="mV"></i></span><b id="vV"></b></div>
+<div class="meter"><span>Lateral</span><span class="tr"><i id="mL"></i></span><b id="vL"></b></div>
+<div class="meter"><span>Rotary</span><span class="tr"><i id="mR"></i></span><b id="vR"></b></div>
+<div class="row" style="margin-top:10px"><span class="lab">Mode</span><button id="btnAuto" class="primary">Auto</button><button id="btnMan">Manual</button></div>
+<div id="jog" class="row" style="margin-top:8px"></div>
+<p class="note" id="jogNote" style="margin-top:6px">Jog is available in Manual mode while idle. Rotation is blocked unless the fork is retracted (interlock ROTATE_REQUIRES_RETRACT).</p>
+</div>
+<div class="card"><h3>Sensors</h3>
+<div class="lab">Line array, 5 channels</div><div class="line5" id="line"></div>
+<div class="kv" id="kv"></div>
+<div class="row" style="margin-top:10px"><span class="lab">Inject</span><button id="fObs">Obstacle</button><button id="fDrv">Driver fault</button><button id="fLink">Link loss</button></div>
+</div>
+</div>
+
+<div class="grid2">
+<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Protocol inspector</h3><span class="lab">PROTOCOL.md v1 · app ⇄ robot</span></div><div class="log" id="log" aria-live="polite"></div></div>
+<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Control access</h3><span class="pill" id="ctrlPill"></span></div>
+<div class="row" style="margin-top:8px"><label class="lab" for="who">Viewing as</label><select id="who"><option>Operator laptop</option><option>Salma's phone</option><option>Abdalrahman's tablet</option></select></div>
+<div class="row" style="margin-top:8px"><button id="btnReq">Request control</button><button id="btnRel">Release control</button><button id="btnTake">Take back control</button></div>
+<ul class="q" id="reqs"></ul>
+<p class="note" style="margin-top:8px">Only the device in control can send orders, jog or home. The operator laptop approves or denies requests and can take control back at any time. Software stop works from every connected device. In the simulator, switch "Viewing as" to act as each device.</p></div>
+<div class="card"><h3>Connection</h3>
+<div class="row"><label class="lab" for="conn">Target</label><select id="conn"><option value="sim">Built-in simulator</option><option value="real">Real robot (ESP32-S3, Wi-Fi)</option></select><input id="ip" value="192.168.4.1:8765" aria-label="Robot address" size="16"></div>
+<p class="note" id="connNote" style="margin-top:8px">Heartbeat every 200 ms. The robot stops all motion if it hears nothing for 1 s. Telemetry arrives at 10 Hz.</p>
+<details><summary>Last telemetry message</summary><pre class="log" id="tele" style="height:240px"></pre></details>
+</div>
+</div>
+</div></section>
+
+<section class="band" id="how" style="background:var(--panel)"><div class="wrap">
+<h2>One retrieval, six motions</h2>
+<p>The chassis follows a floor line from Home and counts column markers. At the column, laser ToF sensors align it to the rack, then the forklift does the work.</p>
+<ol class="seq" id="seq"></ol>
+</div></section>
+
+<section class="band" id="system"><div class="wrap">
+<h2>One ESP32-S3 runs the real-time control; the app only sends requests</h2>
+<p>Stepper pulses, motor speed loops, line following and interlocks run on the controller. The operator app talks to it over Wi-Fi with JSON messages. Safety never depends on the app or on Wi-Fi.</p>
+<div class="arch">
+<div class="col"><div class="blk"><b>Line following</b>5-channel IR reflectance array (front)</div><div class="blk"><b>Obstacle detection</b>4 × VL53L1X ToF, 2 front + 2 rear</div><div class="blk"><b>Rack alignment</b>Laser ToF (count and position open)</div><div class="blk"><b>Odometry</b>4 quadrature wheel encoders</div><div class="blk"><b>Homing</b>4 limit switches: vertical ×2, lateral, rotary</div></div>
+<div class="arrow" aria-hidden="true">→</div>
+<div class="col"><div class="blk mcu"><b>ESP32-S3</b>Native: motor PWM, encoder counters, STEP/DIR pulse generation, I²C bus<br><br><b>MCP23017</b> I²C expander for slow inputs (limit switches)<br><br><b>TCA9548A</b> I²C multiplexer option for same-address ToF sensors<br><br>Mission state machine, interlocks, heartbeat watchdog</div></div>
+<div class="arrow" aria-hidden="true">→</div>
+<div class="col"><div class="blk"><b>Drive</b>4 independent DC geared motors, skid-steer</div><div class="blk"><b>Vertical lift</b>Stepper + ball screw, holding/brake required</div><div class="blk"><b>Lateral fork</b>NEMA 17 stepper + ball screw Ø16, lead 10</div><div class="blk"><b>Rotating base</b>NEMA 17 + 10:1 planetary + HTD-5M belt 5:1</div></div>
+<div class="wide"><div class="blk"><b>Power</b>24 V DC battery, DC-DC converters for logic. Battery, BMS and protection still open.</div><div class="blk"><b>Emergency stop</b>Hardwired circuit independent of software; must not let the lifted load fall.</div><div class="blk"><b>Operator app</b>Wi-Fi WebSocket, JSON per PROTOCOL.md: orders, jog, telemetry, faults.</div></div>
+</div>
+</div></section>
+
+<section class="band" id="engineering" style="background:var(--panel)"><div class="wrap">
+<h2>Both forklift side axes fit NEMA 17 steppers with a factor-of-two margin</h2>
+<p>Preliminary motor sizing for the lateral fork and the rotating base (Farouk, 21 Nov 2026), worst case with the 10 kg design payload. These are theoretical and estimated values; no hardware test has been performed yet.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Quantity</th><th>Lateral fork</th><th>Rotating base</th></tr></thead><tbody id="eng"></tbody></table></div>
+<div class="grid2">
+<div class="card" style="background:var(--bg)"><h3>Why the old 200:1 rotary drive was rejected</h3><p>For a 180° turn in 4 s the motor would need 2250 rpm, where a stepper has almost no torque. At a usable speed one turn would take about 15 s. The recommended 50:1 drive runs the motor at 563 rpm.</p></div>
+<div class="card" style="background:var(--bg)"><h3>Holding, not motion, may size the rotary motor</h3><p>Neither axis is driven by gravity, so neither needs a brake. An AGV emergency stop puts about 10.6 N·m on the turntable, which sets a holding requirement of 0.32 N·m at the motor.</p></div>
+</div>
+<div class="grid2">
+<div class="card" style="background:var(--bg)"><h3>Vertical lift</h3><p>Stepper + ball screw. Sizing in progress (Salma): lifting stroke, screw lead and holding brake depend on the final rack height (1600, 1800 or 2000 mm under discussion).</p></div>
+<div class="card" style="background:var(--bg)"><h3>Drive motors</h3><p>Four DC geared motors. Sizing in progress (Abdalrahman): total AGV mass, wheel diameter, rolling and skid-steer resistance.</p></div>
+</div>
+</div></section>
+
+<section class="band" id="team"><div class="wrap">
+<h2>Three engineers, one shared baseline</h2>
+<div class="team">
+<div class="card"><h3>Salma</h3><ul><li>Vertical lifting motor sizing</li><li>ESP32-S3 + MCP23017 I/O expansion research</li><li>Proteus schematic of the controller</li></ul></div>
+<div class="card"><h3>Farouk</h3><ul><li>Rotating base motor sizing</li><li>Lateral fork motor sizing</li><li>Transmission ratio and belt selection</li></ul></div>
+<div class="card"><h3>Abdalrahman</h3><ul><li>DC drive motor sizing</li><li>Sensors, navigation and alignment</li><li>Driver selection and I/O budget</li></ul></div>
+</div>
+</div></section>
+
+<section class="band" id="progress" style="background:var(--panel)"><div class="wrap">
+<h2>Now in preliminary design: calculations first, then parts</h2>
+<div class="road"><div class="done"><b>Concept</b>Rotating fork, line-following loop, rack layout 4 × 3 × 2</div><div class="now"><b>Preliminary design</b>Motor sizing, sensor selection, protocol draft</div><div><b>Detailed design</b>CAD mass properties, final components, PCB and wiring</div><div><b>Prototype</b>Build chassis, forklift and rack; firmware</div><div><b>Testing & defense</b>Retrieval demo with 1–2 kg boxes, final report</div></div>
+<div class="grid2">
+<div class="card" style="background:var(--bg)"><h3>Open decisions</h3><ul><li>Rack height, layout, buy or build</li><li>Total AGV mass and mass properties</li><li>Wheel diameter, DC motors and drivers</li><li>Vertical stepper, screw lead, stroke</li><li>Battery and protection system</li><li>Rack-alignment ToF count and positions</li><li>Output unloading mechanism and final floor loop</li></ul></div>
+<div class="card" style="background:var(--bg)"><h3>Recently settled</h3><ul><li>Lateral axis: NEMA 17 + ball screw lead 10 mm (requirement 0.085 N·m @ 600 rpm)</li><li>Rotary axis: 10:1 planetary + HTD-5M 5:1 belt (requirement 0.168 N·m @ 563 rpm)</li><li>App ⇄ robot protocol v1.0 draft</li></ul></div>
+</div>
+</div></section>
+
+<section class="band" id="get-app"><div class="wrap">
+<h2>Use the console as an app on any device</h2>
+<div class="team">
+<div class="card"><h3>Windows and Mac</h3><p>Open this page in Claude and choose to install it as a desktop app. It then runs from the taskbar or dock like any program.</p></div>
+<div class="card"><h3>Android</h3><p>Open the shared link in Chrome, tap the ⋮ menu, then Add to Home screen. It opens full screen like an app.</p></div>
+<div class="card"><h3>iPhone and iPad</h3><p>Open the shared link in Safari, tap Share, then Add to Home Screen.</p></div>
+</div>
+<p class="note" style="margin-top:12px">Controlling the real robot needs the console served on the same Wi-Fi network as the ESP32 (for example from the team's local Python app), because browsers block insecure robot connections from a secure web page. Until the hardware exists, every device uses the simulator.</p>
+</div></section>
+
+<footer class="band"><div class="wrap row" style="justify-content:space-between"><span>Smart Warehouse AGV · Mechatronics Engineering graduation project</span><span class="note">Baseline: Master Engineering Context, 21 Nov 2026</span></div></footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------- static content ---------- */
+const eng=[["Moving mass / inertia","20.7 kg","1.92 kg·m² (estimate)"],["Motion","800 mm in 8.4 s","180° in 4 s"],["Transmission","Ball screw Ø16, lead 10 mm","10:1 planetary × 5:1 belt = 50:1"],["Peak motor torque","0.042 N·m","0.084 N·m"],["Required torque (SF 2)","0.085 N·m @ 600 rpm","0.168 N·m @ 563 rpm"],["Holding torque (energised)","≥ 0.08 N·m","≥ 0.32 N·m"],["Brake","Not required","Not required"],["Recommended motor","NEMA 17 hybrid stepper","NEMA 17 hybrid stepper, geared"]];
+$("eng").innerHTML=eng.map(r=>`<tr><td data-l="Quantity">${r[0]}</td><td data-l="Lateral fork">${r[1]}</td><td data-l="Rotating base">${r[2]}</td></tr>`).join("");
+const seqIcons=[
+`<svg viewBox="0 0 160 70"><rect x="10" y="30" width="140" height="8" fill="#f2c200"/><rect x="60" y="22" width="40" height="24" rx="5" fill="var(--blue)"/><path d="M110 34h30" stroke="var(--ink)" stroke-width="3"/><rect x="118" y="24" width="4" height="20" fill="var(--ink)"/></svg>`,
+`<svg viewBox="0 0 160 70"><rect x="20" y="6" width="120" height="18" fill="none" stroke="var(--blue)" stroke-width="3"/><rect x="60" y="40" width="40" height="24" rx="5" fill="var(--blue)"/><path d="M70 40V26M90 40V26" stroke="var(--orange)" stroke-dasharray="3 3" stroke-width="2"/></svg>`,
+`<svg viewBox="0 0 160 70"><circle cx="80" cy="40" r="20" fill="none" stroke="var(--blue)" stroke-width="3"/><path d="M80 40V12" stroke="var(--orange)" stroke-width="6"/><path d="M104 30a26 26 0 0 1 0 22" fill="none" stroke="var(--ink)" stroke-width="2"/></svg>`,
+`<svg viewBox="0 0 160 70"><rect x="30" y="30" width="30" height="20" rx="4" fill="var(--blue)"/><path d="M60 40h60" stroke="var(--orange)" stroke-width="6"/><rect x="104" y="18" width="34" height="24" fill="#c8955a"/></svg>`,
+`<svg viewBox="0 0 160 70"><path d="M40 60h80" stroke="var(--ink)" stroke-width="3"/><rect x="62" y="20" width="36" height="26" fill="#c8955a"/><path d="M80 18V6" stroke="var(--orange)" stroke-width="3"/><path d="M74 12l6-8 6 8" fill="none" stroke="var(--orange)" stroke-width="3"/></svg>`,
+`<svg viewBox="0 0 160 70"><rect x="10" y="40" width="140" height="8" fill="#f2c200"/><rect x="46" y="28" width="40" height="24" rx="5" fill="var(--blue)"/><rect x="56" y="16" width="20" height="14" fill="#c8955a"/><rect x="120" y="22" width="30" height="30" fill="url(#hz)"/></svg>`];
+const seqTxt=[["Drive to the column","Follow the line and count column markers from Home."],["Align to the rack","Laser ToF ranges the rack legs; the lift moves to the shelf height."],["Rotate the fork","Turn up to 180° to face the left or right rack, fork retracted."],["Extend under the pallet","The lateral ball screw reaches the front or rear box."],["Lift and retract","Raise the pallet, pull it in, rotate back to travel position."],["Deliver and return","Drive to the output station, unload, continue the loop to Home."]];
+$("seq").innerHTML=seqTxt.map((t,i)=>`<li>${seqIcons[i]}<h3>${i+1}. ${t[0]}</h3><p class="note">${t[1]}</p></li>`).join("");
+
+/* ---------- floor plan ---------- */
+const route=$("route"),L=route.getTotalLength();
+const colX=[367,500,633],levelH=[150,550,950,1350],CARRY=100;
+const slotDepth={front:430,rear:760};
+let rk="";
+for(const side of ["L","R"]){const y0=side==="L"?60:310;
+ rk+=`<rect x="300" y="${y0}" width="400" height="90" fill="color-mix(in srgb,var(--blue) 8%,transparent)"/>`;
+ for(let c=0;c<=3;c++)rk+=`<rect x="${300+c*133.3-4}" y="${y0}" width="8" height="90" fill="var(--blue)"/>`;
+ rk+=`<rect x="300" y="${y0+43}" width="400" height="4" fill="var(--orange)"/>`;
+ for(let c=0;c<3;c++)for(const d of ["front","rear"]){const yy=side==="L"?(d==="front"?y0+52:y0+6):(d==="front"?y0+6:y0+52);rk+=`<rect id="bx${side}${c}${d}" x="${colX[c]-26}" y="${yy}" width="52" height="32" rx="2" fill="#c8955a" stroke="#8a6236" stroke-width="2"/>`;}
+}
+$("racks").innerHTML=rk;
+$("marks").innerHTML=colX.map(x=>`<rect x="${x-3}" y="212" width="6" height="36" fill="var(--ink)"/>`).join("")+`<rect x="100" y="210" width="6" height="40" fill="var(--ink)"/><rect x="134" y="210" width="6" height="40" fill="var(--ink)"/>`;
+
+/* ---------- sim state ---------- */
+const STEPS=["TRAVEL_TO_COLUMN","ALIGN","ROTATE","EXTEND","LIFT","RETRACT","ROTATE_BACK","TRAVEL_TO_OUTPUT","UNLOAD","RETURN_HOME"];
+const LBL={TRAVEL_TO_COLUMN:"Travel to column",ALIGN:"Align to rack",ROTATE:"Rotate fork",EXTEND:"Extend fork",LIFT:"Lift pallet",RETRACT:"Retract fork",ROTATE_BACK:"Rotate back",TRAVEL_TO_OUTPUT:"Travel to output",UNLOAD:"Unload",RETURN_HOME:"Return home"};
+const ax=(pos,v,a,min,max)=>({pos,tgt:pos,v:0,vmax:v,a,min,max,homed:true});
+const S={state:"IDLE",mode:"AUTO",s:0,trav:{pos:0,tgt:0,v:0,vmax:133,a:110},vert:ax(CARRY,120,200,0,1500),lat:ax(0,100,250,0,800),rot:ax(90,67.5,50.6,0,180),
+ step:-1,stepT:0,stepTimes:[],mission:null,carry:false,faults:[],obstacle:0,linkLoss:-1,batt:25.6,seq:0,delivered:0,outBoxes:0,timer:0,s0:0};
+const inv={L:[],R:[]};
+for(const sd of ["L","R"])for(let l=0;l<4;l++){inv[sd][l]=[];for(let c=0;c<3;c++)inv[sd][l][c]={front:true,rear:true};}
+inv.L[0][2]={front:false,rear:true};inv.R[2][1]={front:false,rear:false};inv.R[3][0]={front:false,rear:true};
+S.admin="Operator laptop";S.controller="Operator laptop";S.requests=[];
+const me=()=>$("who").value;
+let orders=[{id:1,side:"L",level:3,column:2,st:"Queued"},{id:2,side:"R",level:1,column:1,st:"Queued"}],oid=3;
+
+/* ---------- protocol log ---------- */
+const logEl=$("log");let lines=[];
+function log(dir,obj,cls){lines.push(`<span class="${cls}">${dir} ${esc(JSON.stringify(obj))}</span>`);if(lines.length>40)lines.shift();logEl.innerHTML=lines.join("\n");logEl.scrollTop=logEl.scrollHeight;}
+let appSeq=0,robSeq=0;const t0=performance.now();
+const env=(type,data,robot)=>({v:1,type,seq:robot?++robSeq:++appSeq,ts:robot?Math.round(performance.now()-t0):Date.now(),data});
+function reply(ref,reason,detail){const m=reason?env("nack",{ref,reason,detail},1):env("ack",{ref},1);log("←",m,reason?"nk":"rx");return !reason;}
+function event(name,extra){log("←",env("event",Object.assign({event:name},extra||{}),1),"rx");}
+function setState(st){if(st!==S.state){event("STATE_CHANGED",{from:S.state,to:st});S.state=st;}}
+function addFault(code,detail){if(!S.faults.includes(code)){S.faults.push(code);event("FAULT_RAISED",{code,detail});}}
+
+/* ---------- commands (app -> sim robot) ---------- */
+function send(type,data,client){const m=env(type,data||{},0);log("→",m,"tx");m.client=client||me();return handle(m);}
+const allHomed=()=>S.vert.homed&&S.lat.homed&&S.rot.homed;
+const moving=()=>!["IDLE","STOPPED","FAULT"].includes(S.state);
+function handle(m){const d=m.data,r=m.seq;
+ const free=["hello","heartbeat","request_status","request_control","software_stop","grant_control","deny_control","release_control","revoke_control"];
+ if(!free.includes(m.type)&&m.client!==S.controller)return reply(r,"NOT_IN_CONTROL",S.controller+" has control");
+ const adminOnly=["grant_control","deny_control","revoke_control"];
+ if(adminOnly.includes(m.type)&&m.client!==S.admin)return reply(r,"NOT_OPERATOR","only the operator can do this");
+ switch(m.type){
+ case "request_control":if(m.client===S.controller)return reply(r,"BAD_MESSAGE","already in control");if(!S.requests.includes(m.client))S.requests.push(m.client);reply(r);event("CONTROL_REQUEST",{from:m.client});return true;
+ case "grant_control":S.requests=S.requests.filter(c=>c!==d.client);S.controller=d.client;reply(r);event("CONTROL_CHANGED",{controller:d.client});return true;
+ case "deny_control":S.requests=S.requests.filter(c=>c!==d.client);reply(r);event("CONTROL_DENIED",{client:d.client});return true;
+ case "release_control":if(m.client!==S.controller||m.client===S.admin)return reply(r,"BAD_MESSAGE","nothing to release");S.controller=S.admin;reply(r);event("CONTROL_CHANGED",{controller:S.admin});return true;
+ case "revoke_control":S.controller=S.admin;reply(r);event("CONTROL_CHANGED",{controller:S.admin});return true;
+ case "hello":return reply(r);
+ case "retrieve":{
+  if(S.faults.some(f=>f!=="OBSTACLE"))return reply(r,"FAULT_ACTIVE","reset fault first");
+  if(S.mode!=="AUTO")return reply(r,"WRONG_MODE","switch to AUTO");
+  if(moving()&&S.state!=="IDLE")return reply(r,"BUSY","mission running");
+  if(!allHomed())return reply(r,"NOT_HOMED","home all axes first");
+  if(S.lat.pos>5||Math.abs(S.rot.pos-90)>1)return reply(r,"INTERLOCK","DRIVE_REQUIRES_STOWED: press Home all");
+  const cell=inv[d.side][d.level-1][d.column-1];const slot=cell.front?"front":cell.rear?"rear":null;
+  if(!slot)return reply(r,"SLOT_EMPTY",`${d.side}-${d.level}-${d.column} is empty`);
+  reply(r);S.mission={side:d.side,level:d.level,column:d.column,slot};startStep(0);return true;}
+ case "software_stop":reply(r);halt();setState("STOPPED");return true;
+ case "reset_fault":{if(!["FAULT","STOPPED"].includes(S.state))return reply(r,"BAD_MESSAGE","nothing to reset");
+  reply(r);S.faults.filter(f=>f!=="OBSTACLE").forEach(code=>event("FAULT_CLEARED",{code}));S.faults=S.faults.filter(f=>f==="OBSTACLE");S.linkLoss=-1;abortMission("Aborted");setState("IDLE");return true;}
+ case "home_all":if(S.state!=="IDLE")return reply(r,"BUSY","robot must be idle");reply(r);S.mission=null;startHoming();return true;
+ case "cancel_mission":if(!S.mission)return reply(r,"BAD_MESSAGE","no mission");reply(r);S.cancel=true;return true;
+ case "set_mode":if(S.state!=="IDLE"&&S.state!=="FAULT")return reply(r,"BUSY","only while idle");reply(r);S.mode=d.mode;return true;
+ case "jog":{if(S.mode!=="MANUAL")return reply(r,"WRONG_MODE","switch to MANUAL");if(S.state!=="IDLE")return reply(r,"BUSY","robot must be idle");
+  const a=S[{vertical:"vert",lateral:"lat",rotary:"rot"}[d.axis]];if(!a.homed)return reply(r,"NOT_HOMED",d.axis+" not homed");
+  if(d.axis==="rotary"&&S.lat.pos>5)return reply(r,"INTERLOCK","ROTATE_REQUIRES_RETRACT");
+  a.tgt=Math.min(a.max,Math.max(a.min,a.tgt+d.delta));reply(r);return true;}
+ }}
+
+/* ---------- motion ---------- */
+function stepAxis(a,dt){const d=a.tgt-a.pos,dist=Math.abs(d);if(dist<.05){a.pos=a.tgt;a.v=0;return true;}
+ const vd=Math.min(a.vmax,Math.sqrt(2*a.a*dist));a.v=a.v<vd?Math.min(vd,a.v+a.a*dt):Math.max(vd,a.v-a.a*dt);
+ const mv=Math.min(dist,a.v*dt);a.pos+=Math.sign(d)*mv;return false;}
+const arrived=a=>Math.abs(a.tgt-a.pos)<.05;
+function halt(){for(const a of [S.vert,S.lat,S.rot])a.tgt=a.pos,a.v=0;S.trav.tgt=S.trav.pos;S.trav.v=0;}
+function travelTo(sTarget){S.s0=S.s;S.trav.pos=0;S.trav.v=0;let d=(sTarget-S.s+L)%L;if(d<1&&sTarget===L)d=L;S.trav.tgt=d;}
+function abortMission(st){const o=orders.find(o=>o.st==="Running");if(o)o.st=st;S.mission=null;S.carry=false;S.step=-1;S.cancel=false;}
+function startStep(i){S.step=i;S.stepT=0;S.timer=0;const m=S.mission,st=STEPS[i];if(i===0)S.stepTimes=[];setState(st);
+ if(st==="TRAVEL_TO_COLUMN")travelTo(colX[m.column-1]-120);
+ if(st==="ALIGN")S.vert.tgt=levelH[m.level-1];
+ if(st==="ROTATE")S.rot.tgt=m.side==="L"?0:180;
+ if(st==="EXTEND")S.lat.tgt=slotDepth[m.slot];
+ if(st==="LIFT")S.vert.tgt=levelH[m.level-1]+40;
+ if(st==="RETRACT"){S.lat.tgt=0;S.carry=true;inv[m.side][m.level-1][m.column-1][m.slot]=false;}
+ if(st==="ROTATE_BACK"){S.rot.tgt=90;S.vert.tgt=CARRY;}
+ if(st==="TRAVEL_TO_OUTPUT")travelTo(760);
+ if(st==="RETURN_HOME")travelTo(L);}
+function stepDone(){const st=STEPS[S.step];
+ if(st.startsWith("TRAVEL")||st==="RETURN_HOME")return arrived(S.trav);
+ if(st==="ALIGN")return S.timer>1.2&&arrived(S.vert);
+ if(st==="ROTATE"||st==="ROTATE_BACK")return arrived(S.rot)&&arrived(S.vert);
+ if(st==="EXTEND"||st==="RETRACT")return arrived(S.lat);
+ if(st==="LIFT")return arrived(S.vert);
+ if(st==="UNLOAD")return S.timer>2;return true;}
+let homeSeq=[];
+function startHoming(){setState("HOMING");homeSeq=[()=>{S.lat.tgt=0},()=>{S.rot.tgt=0},()=>{S.rot.tgt=90},()=>{S.vert.tgt=0},()=>{S.vert.tgt=CARRY}];homeSeq.shift()();}
+
+/* ---------- main loop ---------- */
+let last=performance.now(),telT=0,uiT=0;
+function tick(now){const mult=+$("spd").value;let dt=Math.min(.1,(now-last)/1000)*mult;last=now;
+ if(S.linkLoss>=0){S.linkLoss+=dt/mult;if(S.linkLoss>1&&!S.faults.includes("HEARTBEAT_TIMEOUT")){addFault("HEARTBEAT_TIMEOUT","no heartbeat for 1000 ms");halt();setState("FAULT");}}
+ if(S.obstacle>0){S.obstacle-=dt/mult;if(S.obstacle<=0){S.faults=S.faults.filter(f=>f!=="OBSTACLE");event("FAULT_CLEARED",{code:"OBSTACLE"});}}
+ const live=!["STOPPED","FAULT"].includes(S.state);
+ if(live){
+  const tr=S.trav;if(S.obstacle>0){tr.v=Math.max(0,tr.v-400*dt);tr.pos=Math.min(tr.tgt,tr.pos+tr.v*dt);}else stepAxis(tr,dt);
+  S.s=(S.s0+tr.pos)%L;stepAxis(S.vert,dt);stepAxis(S.lat,dt);stepAxis(S.rot,dt);
+  if(S.state==="HOMING"&&arrived(S.lat)&&arrived(S.rot)&&arrived(S.vert)){if(homeSeq.length)homeSeq.shift()();else{S.vert.homed=S.lat.homed=S.rot.homed=true;event("HOMING_DONE",{axes:["lateral","rotary","vertical"]});setState("IDLE");}}
+  if(S.mission&&S.step>=0){S.stepT+=dt;S.timer+=dt;
+   if(stepDone()){S.stepTimes[S.step]=S.stepT;const st=STEPS[S.step];
+    if(S.cancel&&["TRAVEL_TO_COLUMN","ALIGN"].includes(st)){abortMission("Cancelled");setState("IDLE");}
+    else if(S.cancel&&["ROTATE","EXTEND","LIFT"].includes(st)){S.lat.tgt=0;S.rot.tgt=90;S.vert.tgt=CARRY;abortMission("Cancelled");setState("IDLE");}
+    else if(st==="UNLOAD"){S.carry=false;S.delivered++;S.outBoxes=Math.min(4,S.outBoxes+1);event("BOX_DELIVERED",{target:S.mission});startStep(S.step+1);}
+    else if(S.step<STEPS.length-1)startStep(S.step+1);
+    else{const o=orders.find(o=>o.st==="Running");event("MISSION_DONE",{target:S.mission});if(o)o.st="Delivered";S.mission=null;S.step=-1;S.s=0;setState("IDLE");}}}
+  if(moving())S.batt=Math.max(21,S.batt-.0008*dt);
+ }
+ if(S.state==="IDLE"&&!S.mission&&S.mode==="AUTO"&&allHomed()){const o=orders.find(o=>o.st==="Queued");
+  if(o){if(send("retrieve",{side:o.side,level:o.level,column:o.column,slot:"auto"},S.controller))o.st="Running";else o.st="Rejected";renderQ();}}
+ telT+=dt/mult;if(telT>.5){telT=0;renderTele();}
+ uiT+=dt/mult;if(uiT>.1){uiT=0;render();}
+ draw();requestAnimationFrame(tick);}
+
+/* ---------- drawing ---------- */
+const agv=$("agv");
+function draw(){const p=route.getPointAtLength(S.s),q=route.getPointAtLength((S.s+2)%L);const ang=Math.atan2(q.y-p.y,q.x-p.x)*180/Math.PI;
+ agv.setAttribute("transform",`translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) rotate(${ang.toFixed(1)})`);
+ const ext=S.lat.pos*.15;$("fork").setAttribute("transform",`rotate(${(S.rot.pos-90).toFixed(1)})`);
+ $("forkArm").setAttribute("width",(40+ext).toFixed(1));for(const t of ["forkTine1","forkTine2"])$(t).setAttribute("x",(30+ext).toFixed(1));
+ const cb=$("carryBox");cb.style.display=S.carry?"":"none";cb.setAttribute("x",(28+ext).toFixed(1));
+ for(const sd of ["L","R"])for(let c=0;c<3;c++)for(const d of ["front","rear"]){const lvl=S.mission&&S.mission.side===sd&&S.mission.column===c+1?S.mission.level:3;const el=$("bx"+sd+c+d);
+  const anyFull=inv[sd].some(row=>row[c][d]);el.style.opacity=(S.mission&&S.mission.side===sd&&S.mission.column===c+1?inv[sd][lvl-1][c][d]:anyFull)?1:.15;}
+ $("outBoxes").innerHTML=Array.from({length:S.outBoxes},(_,i)=>`<rect x="${912+(i%2)*28}" y="${214+Math.floor(i/2)*26}" width="24" height="22" rx="2" fill="#c8955a" stroke="#8a6236" stroke-width="2"/>`).join("");}
+
+/* ---------- UI ---------- */
+function renderRack(){for(const sd of ["L","R"]){let h=`<span></span>`+[1,2,3].map(c=>`<span class="colh">Col ${c}</span>`).join("");
+ for(let l=4;l>=1;l--){h+=`<span class="lv">Lv ${l}</span>`;for(let c=1;c<=3;c++){const x=inv[sd][l-1][c-1],empty=!x.front&&!x.rear;
+  h+=`<button class="cell" data-s="${sd}" data-l="${l}" data-c="${c}" ${empty?"disabled":""} aria-label="${sd} level ${l} column ${c}: ${x.front?"front":""} ${x.rear?"rear":""} ${empty?"empty":"available"}"><i class="${x.rear?"on":""}"></i><i class="${x.front?"on":""}"></i></button>`;}}
+ $("rack"+sd).innerHTML=h;}}
+function renderQ(){$("queue").innerHTML=orders.slice().reverse().map(o=>`<li><span>#${o.id} · ${o.side}-${o.level}-${o.column}</span><em>${o.st}</em></li>`).join("")||`<li><span>No orders yet. Click a rack slot.</span></li>`;}
+let lastInv="";
+function render(){const st=S.state;$("statePill").textContent=st;$("modePill").textContent=S.mode;
+ const m=S.mission;$("target").textContent=m?`${m.side}-${m.level}-${m.column} · ${m.slot}`:"No target";
+ $("steps").innerHTML=STEPS.map((s,i)=>{const cls=m&&i<S.step?"done":m&&i===S.step?"now":"";const t=m&&i<S.step?S.stepTimes[i]:m&&i===S.step?S.stepT:null;
+  return `<li class="${cls}"><b style="font-weight:inherit">${cls==="done"?"✓ ":""}${LBL[s]}</b><span>${t!=null?t.toFixed(1)+" s":""}</span></li>`;}).join("");
+ $("faults").innerHTML=S.faults.map(f=>`<li>⚠ ${f}</li>`).join("");
+ const ld=$("linkDot");ld.className="dot"+(S.linkLoss>=0?" bad":S.faults.length?" warn":"");$("linkTxt").textContent=S.linkLoss>=0?"Heartbeat lost":"Simulator connected";
+ const mt=(id,v,a,max,u)=>{$("m"+id).style.width=(100*Math.max(0,v)/max).toFixed(1)+"%";$("v"+id).textContent=v.toFixed(0)+" "+u+(a.homed?"":" ?");};
+ mt("V",S.vert.pos,S.vert,1500,"mm");mt("L",S.lat.pos,S.lat,800,"mm");mt("R",S.rot.pos,S.rot,180,"°");
+ const idle=st==="IDLE",mine=me()===S.controller,isAdmin=me()===S.admin;$("btnReset").disabled=!mine||!["FAULT","STOPPED"].includes(st);$("btnHome").disabled=!mine||!idle;$("btnCancel").disabled=!mine||!m||!!S.cancel;
+ $("btnAuto").disabled=$("btnMan").disabled=!mine;
+ $("ctrlPill").textContent="In control: "+S.controller;
+ $("btnReq").style.display=mine?"none":"";$("btnReq").disabled=S.requests.includes(me());$("btnReq").textContent=S.requests.includes(me())?"Request pending":"Request control";
+ $("btnRel").style.display=mine&&!isAdmin?"":"none";$("btnTake").style.display=isAdmin&&!mine?"":"none";
+ const rq=S.requests.map(c=>`<li><span>${esc(c)} requests control</span>${isAdmin?`<span class="row"><button data-g="${esc(c)}" class="primary">Approve</button><button data-x="${esc(c)}">Deny</button></span>`:"<em>waiting for operator</em>"}</li>`).join("");
+ if($("reqs").dataset.k!==rq+isAdmin){$("reqs").dataset.k=rq+isAdmin;$("reqs").innerHTML=rq||"<li><span>No pending requests</span></li>";}
+ $("btnAuto").className=S.mode==="AUTO"?"primary":"";$("btnMan").className=S.mode==="MANUAL"?"primary":"";
+ const jogOk=S.mode==="MANUAL"&&idle&&mine;document.querySelectorAll("#jog button").forEach(b=>b.disabled=!jogOk||(b.dataset.a==="rotary"&&S.lat.pos>5));
+ const onMark=colX.some(x=>Math.abs(S.s-(x-120))<8)&&S.s<760,curve=S.s>760&&S.s<L-30;const ln=onMark?[1,1,1,1,1]:curve?[0,1,1,0,0]:[0,0,1,0,0];
+ $("line").innerHTML=ln.map(v=>`<i class="${v?"on":""}"></i>`).join("");
+ const tof=S.obstacle>0?180:1400+Math.round(Math.sin(performance.now()/900)*60);
+ $("kv").innerHTML=[["Front ToF",tof+" mm"],["Rear ToF",(1900+Math.round(Math.cos(performance.now()/1100)*40))+" mm"],["Align ToF",st==="ALIGN"||st==="EXTEND"?"412 / 415 mm":"–"],["Battery",S.batt.toFixed(2)+" V"],["Speed",(S.trav.v*3/1000).toFixed(2)+" m/s"],["Delivered",S.delivered]].map(k=>`<div><b>${k[1]}</b><span>${k[0]}</span></div>`).join("");
+ const key=JSON.stringify(inv);if(key!==lastInv){lastInv=key;renderRack();}}
+function renderTele(){$("tele").textContent=JSON.stringify(env("telemetry",{mode:S.mode,mission:{state:S.state,target:S.mission,step_elapsed_ms:Math.round(S.stepT*1000)},
+ axes:{vertical:{pos:+S.vert.pos.toFixed(1),target:S.vert.tgt,homed:S.vert.homed,moving:!arrived(S.vert)},lateral:{pos:+S.lat.pos.toFixed(1),target:S.lat.tgt,homed:S.lat.homed,moving:!arrived(S.lat)},rotary:{pos:+S.rot.pos.toFixed(1),target:S.rot.tgt,homed:S.rot.homed,moving:!arrived(S.rot)}},
+ limits:{vertical_low:S.vert.pos<1,vertical_high:false,lateral_home:S.lat.pos<1,rotary_home:S.rot.pos<1},battery_v:+S.batt.toFixed(2),faults:S.faults},1),null,1);robSeq--;}
+
+/* ---------- events ---------- */
+$("jog").innerHTML=[["vertical",-10,"V −10"],["vertical",10,"V +10"],["lateral",-10,"Lat −10"],["lateral",10,"Lat +10"],["rotary",-5,"Rot −5°"],["rotary",5,"Rot +5°"]].map(j=>`<button data-a="${j[0]}" data-d="${j[1]}">${j[2]}</button>`).join("");
+$("jog").addEventListener("click",e=>{const b=e.target.closest("button");if(b)send("jog",{axis:b.dataset.a,delta:+b.dataset.d,speed:20});});
+document.querySelector(".grid2").addEventListener("click",e=>{const b=e.target.closest(".cell");if(!b||b.disabled)return;if(me()!==S.controller){log("·",{note:me()+" is not in control: request control first"},"nk");return;}
+ orders.push({id:oid++,side:b.dataset.s,level:+b.dataset.l,column:+b.dataset.c,st:"Queued"});renderQ();});
+$("btnStop").onclick=()=>send("software_stop");
+$("btnReq").onclick=()=>send("request_control",{client_name:me()});
+$("btnRel").onclick=()=>send("release_control");
+$("btnTake").onclick=()=>send("revoke_control");
+$("reqs").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;if(b.dataset.g)send("grant_control",{client:b.dataset.g});if(b.dataset.x)send("deny_control",{client:b.dataset.x});});
+$("who").onchange=()=>render();
+$("btnReset").onclick=()=>{send("reset_fault");if(!S.vert.homed)log("·",{note:"axes un-homed: press Home all"},"nk");renderQ();};
+$("btnHome").onclick=()=>send("home_all");
+$("btnCancel").onclick=()=>send("cancel_mission");
+$("btnAuto").onclick=()=>send("set_mode",{mode:"AUTO"});
+$("btnMan").onclick=()=>send("set_mode",{mode:"MANUAL"});
+$("fObs").onclick=()=>{S.obstacle=3;addFault("OBSTACLE","front ToF 180 mm < stop distance");};
+$("fDrv").onclick=()=>{addFault("DRIVER_FAULT","lateral driver fault pin active");halt();for(const a of [S.vert,S.lat,S.rot])a.homed=false;setState("FAULT");};
+$("fLink").onclick=()=>{S.linkLoss=0;};
+$("conn").onchange=e=>{if(e.target.value==="real"){$("connNote").textContent="Real-robot control is not available from this hosted page: browsers block insecure ws:// connections from a secure site. Serve this console from the team's local app on the robot's Wi-Fi to connect. Staying on the simulator.";e.target.value="sim";}};
+
+/* ---------- boot ---------- */
+send("hello",{client:"agv-web-console",client_version:"0.1.0"});event("HELLO_INFO",{fw_version:"sim-1.0",protocol_version:1,robot_id:"agv-sim"});
+renderRack();renderQ();render();
+if(reduce){$("spd").value="4";}
+requestAnimationFrame(t=>{last=t;requestAnimationFrame(tick);});
+}
+</script>
+</body>
+</html>
